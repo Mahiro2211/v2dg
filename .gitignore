@@ -7,6 +7,7 @@ __pycache__/
 .env.*
 data/
 ch_local_hier/
+ch_state/
 levir_whu_ablation/
 csh_perturbation/
 csh_hier/

@@ -108,3 +108,16 @@ paired_deltas.csv and seed_*/L2_best.pt. The state field contains the detector
 and aux_state contains the training-only modules. To compare with a previous
 V0–V2 run on the same split, set CD_V_METRICS to its metrics_by_seed.csv.
 This optional file is read after evaluation only.
+
+## Latent-state branches (experimental)
+
+[run_state.py](run_state.py) trains L0 and L2 next to branches that learn a single-date
+state from the change labels and recombine dates across scenes. It reads the notebook
+without editing it, so L0 and L2 keep the same trajectory. Method, pilot evidence, branch
+list and stopping rules are in [docs/state_from_change.md](docs/state_from_change.md).
+
+```bash
+python test_state_cd.py
+CD_DEVICE=cpu CD_SMOKE=1 python run_state.py
+CD_DEVICE=cuda CD_SMOKE=0 CD_TILES=16 python run_state.py
+```
