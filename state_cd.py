@@ -106,24 +106,32 @@ def recombine(v, head, tile, perm, conf=CONF):
     return torch.stack([v[:, 0], v[perm, 1]], 1), ((a > 0) != (b > 0)).float(), valid
 
 
-def mix_loss(net, v, head, tile, perm, prior, fused=None, shuffle=None, conf=CONF):
-    """BCE on recombined pairs, corrected for their much higher change rate.
+def cell_loss(z, label, valid, prior, shuffle=None, always=False):
+    """BCE on recombined cells, corrected for their much higher change rate.
 
     `prior` is the change rate of real source cells. Without the offset the detector
     would learn the recombined rate and gain recall simply by firing more often.
     `shuffle` permutes the labels among valid cells: same rate, no state information.
+    `always` calls every recombined cell a change, as image-exchange augmentation does.
+    Its rate is 1, so no offset exists and none is applied.
     """
-    mixed, label, valid = recombine(v, head, tile, perm, conf)
-    n = valid.sum()
-    if not n:
-        return v.new_zeros(()), dict(cells=0, rate=0.)
-    y = label[valid]
+    z, y = z[valid].float(), label[valid]
+    if always:
+        return F.binary_cross_entropy_with_logits(z, torch.ones_like(z)), 1.
     if shuffle is not None:
         y = y[torch.as_tensor(shuffle.permutation(len(y)), device=y.device)]
+    rate = y.mean().clamp(1e-3, 1-1e-3)
+    offset = torch.logit(rate)-torch.logit(torch.as_tensor(prior, device=y.device).clamp(1e-4, 1-1e-4))
+    return F.binary_cross_entropy_with_logits(z+offset, y), float(rate)
+
+
+def mix_loss(net, v, head, tile, perm, prior, fused=None, shuffle=None, conf=CONF, always=False):
+    mixed, label, valid = recombine(v, head, tile, perm, conf)
+    n = int(valid.sum())
+    if not n:
+        return v.new_zeros(()), dict(cells=0, rate=0.)
     patch, _ = coarse(net, mixed)
     if fused is not None:
         patch = patch+fused.evidence(mixed)
-    rate = y.mean().clamp(1e-3, 1-1e-3)
-    offset = torch.logit(rate)-torch.logit(torch.as_tensor(prior, device=y.device).clamp(1e-4, 1-1e-4))
-    loss = F.binary_cross_entropy_with_logits(patch[:, 0][valid].float()+offset, y)
-    return loss, dict(cells=int(n), rate=float(rate))
+    loss, rate = cell_loss(patch[:, 0], label, valid, prior, shuffle, always)
+    return loss, dict(cells=n, rate=rate)

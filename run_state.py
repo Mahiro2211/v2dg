@@ -6,6 +6,7 @@
 
 Extra options: CD_SEEDS=0,1,2,3,4   CD_BRANCHES=L0,L2,M2   CD_MIN_STEPS=200
 CD_EXTRA=gz=/data/CD_GZ,egy=/data/EGY   more targets, each {train,val,test}/{A,B,label}
+CD_BACKBONE=dinov2|dinov3|clip|mae|sup   another frozen ViT-B, everything else unchanged
 """
 import copy
 import gc
@@ -22,15 +23,18 @@ import numpy as np
 import pandas as pd
 import torch
 
+import backbones as B
 import state_cd as S
 from run import NOTEBOOK
 
 # L0, L2: unchanged baselines. M*: + recombination. M2_rand: same rate, shuffled labels.
+# M2_all: every recombined pair is called a change, no state head involved in the label.
 # F2: M2 whose prediction also adds the state evidence (+769 parameters at inference).
-PARENT = {"L0": "L0", "L2": "L1", "M0": "L0", "M2": "L1", "M2_rand": "L1", "F2": "L1"}
-MIX = ("M0", "M2", "M2_rand", "F2")
-CONTRASTS = [("L2", "L0"), ("M0", "L0"), ("M2", "L2"), ("M2", "M2_rand"), ("F2", "M2"), ("F2", "L2")]
+PARENT = {"L0": "L0", "L2": "L1", "M0": "L0", "M2": "L1", "M2_rand": "L1", "M2_all": "L1", "F2": "L1"}
+MIX = ("M0", "M2", "M2_rand", "M2_all", "F2")
+CONTRASTS = [("L2", "L0"), ("M0", "L0"), ("M2", "L2"), ("M2", "M2_rand"), ("M2", "M2_all"), ("F2", "M2"), ("F2", "L2")]
 W_MIX, STATE_LR, STATE_WD = .5, 1e-3, 1e-2
+BACKBONE = os.getenv("CD_BACKBONE", "dinov2")
 TILES = int(os.getenv("CD_TILES", "0"))
 MIN_STEPS = int(os.getenv("CD_MIN_STEPS", "200"))
 NAMES = [k for k in os.getenv("CD_BRANCHES", ",".join(PARENT)).split(",") if k]
@@ -38,7 +42,9 @@ EXTRA = dict(x.split("=", 1) for x in os.getenv("CD_EXTRA", "").split(",") if x)
 LAST_CELL = "local-29"  # definitions, self-checks and features. Nothing is trained up to here.
 
 
-def load_notebook():
+def load_notebook(kind="state", files=("state_cd.py", "backbones.py", "run_state.py"), **options):
+    if BACKBONE not in B.ZOO:
+        raise SystemExit(f"CD_BACKBONE must be one of {sorted(B.ZOO)}")
     n = {"__name__": "v2dg"}
     for cell in json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"]:
         if cell["cell_type"] != "code":
@@ -46,20 +52,31 @@ def load_notebook():
         exec(compile("".join(cell["source"]), f"{NOTEBOOK.name}#{cell['id']}", "exec"), n)
         if cell["id"] == "local-01" and os.getenv("CD_SEEDS"):
             n["SEEDS"] = [int(s) for s in os.environ["CD_SEEDS"].split(",")]
+        if cell["id"] == "local-03":
+            B.set_model(n, BACKBONE)
+        if cell["id"] == "local-05" and TILES and BACKBONE != "dinov2":
+            # No old cache exists for these encoders: extract only the tiles that will be used.
+            used = set().union(*(chosen_tiles(n, s) for s in n["SEEDS"]))
+            n["ROWS"]["train"] = [r for r in n["ROWS"]["train"] if n["tile_name"](r[0]) in used]
+        if cell["id"] == "local-09":
+            B.install(n, BACKBONE)
         if cell["id"] == "local-10":
             here = Path(__file__).parent
             config = dict(base=n["digest"](n["CONFIG"]), tiles=TILES, min_steps=MIN_STEPS if TILES else None,
-                          w_mix=W_MIX, lr=STATE_LR, wd=STATE_WD, branches=NAMES,
-                          code=[n["file_sha"](here/f) for f in ("state_cd.py", "run_state.py")])
+                          w_mix=W_MIX, lr=STATE_LR, wd=STATE_WD, backbone=BACKBONE, **options,
+                          code=[n["file_sha"](here/f) for f in files])
             n["TOKEN"] = n["digest"](config)
-            tag = f"state_{f't{TILES}_' if TILES else ''}{n['TOKEN']}"
-            n["RUN"] = n["OUT_ROOT"]/n["MODE"]/tag
+            parts = [kind, BACKBONE if BACKBONE != "dinov2" else "", f"t{TILES}" if TILES else "", n["TOKEN"]]
+            n["RUN"] = n["OUT_ROOT"]/n["MODE"]/"_".join(p for p in parts if p)
             n["RUN"].mkdir(parents=True, exist_ok=True)
             n["save_json"](n["RUN"]/"config.json", dict(config, notebook=n["CONFIG"]))
-            print("State run", n["RUN"], flush=True)
+            print("Run", n["RUN"], flush=True)
         if cell["id"] == LAST_CELL:
             break
-    n["POLICY"].update(M0=("none", False, False), **{k: ("euclid", True, False) for k in ("M2", "M2_rand", "F2")})
+    n["POLICY"].update(M0=("none", False, False),
+                       **{k: ("euclid", True, False) for k in ("M2", "M2_rand", "M2_all", "F2")})
+    if TILES > len(n["TRAIN_TILES"]):
+        raise SystemExit(f"CD_TILES={TILES}, only {len(n['TRAIN_TILES'])} source tiles")
     return n
 
 
@@ -177,7 +194,7 @@ def train_seed(n, seed):
                     rank, hl, pl, memory[k], *_ = n["auxiliary"](b, h, pack, graph, memory[k], gens[k], 1.)
                     loss = loss+n["W_RANK"]*rank+n["W_HIER"]*(hl+n["W_NODE"]*pl)
                 if k in MIX:
-                    mix, info = S.mix_loss(b.net, v, head, tile, perm, prior, fused, null_rng if k == "M2_rand" else None, conf)
+                    mix, info = S.mix_loss(b.net, v, head, tile, perm, prior, fused, null_rng if k == "M2_rand" else None, conf, k == "M2_all")
                     loss = loss+W_MIX*mix
                     log[k][1] += float(mix.detach())
                     if k == next(x for x in nets if x in MIX):
@@ -253,6 +270,21 @@ def state_ap(n, head, split):
     return float(100*((np.cumsum(t)/np.arange(1, len(t)+1))[t]).mean()) if t.any() else None
 
 
+def add_thresholds(folder, rows, source="val"):
+    """Threshold picked on the source validation split, plus the best possible one.
+
+    A gain that only shows at 0.5 and vanishes here is a shift of the operating point.
+    """
+    cut = {}
+    for r in sorted(rows, key=lambda r: r["split"] != source):
+        pr = pd.read_csv(folder/f"{r['model']}_{r['split']}_pr.csv")
+        f1 = (2*pr.precision*pr.recall/(pr.precision+pr.recall).clip(lower=1e-9)).to_numpy()
+        if r["split"] == source:
+            cut[r["model"]] = int(f1.argmax())
+        r["F1_source_threshold"], r["F1_oracle"] = float(f1[cut[r["model"]]]), float(f1.max())
+    return rows
+
+
 def evaluate_seed(n, seed, splits):
     folder, nets, meta = n["seed_dir"](seed), {}, {}
     for k in NAMES:
@@ -263,10 +295,10 @@ def evaluate_seed(n, seed, splits):
         head = S.StateHead(n["DIM"]).to(n["DEVICE"])
         head.load_state_dict(ck["head"])
         nets[k] = (S.Fused(net, head) if ck["fused"] else net).eval()
-        meta[k] = dict(epoch=ck["epoch"], leader=ck["leader"])
+        meta[k] = dict(epoch=ck["epoch"], leader=ck["leader"], trainable=sum(p.numel() for p in nets[k].parameters()))
     head = S.StateHead(n["DIM"]).to(n["DEVICE"])
     head.load_state_dict(n["load_pt"](folder/"state_last.pt")["head"]["model"])
-    rows, cut = [], {}
+    rows = []
     for split in splits:
         cached = folder/f"metrics_{split}.json"
         if cached.is_file():
@@ -277,15 +309,7 @@ def evaluate_seed(n, seed, splits):
             new = [dict(model=k, seed=seed, split=split, tiles=TILES or 445, state_cell_AP=ap, **meta[k], **s) for k, s in scores.items()]
             n["save_json"](cached, new)
             rows += new
-    # Threshold picked on LEVIR val, plus the best possible one. A gain that only shows
-    # at 0.5 and vanishes here is a shift of the operating point.
-    for r in rows:
-        pr = pd.read_csv(folder/f"{r['model']}_{r['split']}_pr.csv")
-        f1 = (2*pr.precision*pr.recall/(pr.precision+pr.recall).clip(lower=1e-9)).to_numpy()
-        if r["split"] == "val":
-            cut[r["model"]] = int(f1.argmax())
-        r["F1_source_threshold"], r["F1_oracle"] = float(f1[cut[r["model"]]]), float(f1.max())
-    return rows
+    return add_thresholds(folder, rows)
 
 
 def compare(n, table, splits, draws=2000):
@@ -317,22 +341,25 @@ def compare(n, table, splits, draws=2000):
     return pd.DataFrame(out)
 
 
-def main():
-    if set(NAMES)-set(PARENT):
-        raise SystemExit(f"Unknown branches {sorted(set(NAMES)-set(PARENT))}")
-    n = load_notebook()
-    if TILES > len(n["TRAIN_TILES"]):
-        raise SystemExit(f"CD_TILES={TILES}, only {len(n['TRAIN_TILES'])} source tiles")
-    for seed in n["SEEDS"]:
-        train_seed(n, seed)
-        gc.collect()
-    # Targets are opened only after every seed has finished training.
+def open_targets(n):
     n["ROWS"].update(n["scan"](n["WHU_ROOT"], whu=True))
     for name, root in EXTRA.items():
         add_target(n, name, root)
     splits = ["val", "test", "whu", *EXTRA]
     for s in splits[1:]:
         n["prepare"](s)
+    return splits
+
+
+def main():
+    if set(NAMES)-set(PARENT):
+        raise SystemExit(f"Unknown branches {sorted(set(NAMES)-set(PARENT))}")
+    n = load_notebook(branches=NAMES)
+    for seed in n["SEEDS"]:
+        train_seed(n, seed)
+        gc.collect()
+    # Targets are opened only after every seed has finished training.
+    splits = open_targets(n)
     table = pd.DataFrame([r for s in n["SEEDS"] for r in evaluate_seed(n, s, splits)])
     pairs = compare(n, table, splits, 200 if n["SMOKE"] else 2000)
     n["save_csv"](n["RUN"]/"metrics_by_seed.csv", table)

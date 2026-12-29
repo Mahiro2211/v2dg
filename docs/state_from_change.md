@@ -68,6 +68,7 @@ CD_DEVICE=cuda CD_SMOKE=0 CD_SEEDS=0,1,2,3,4 CD_TILES=16 CD_EXTRA=gz=/data/CD_GZ
 | L0、L2 | 原基线，与 notebook 同一训练轨迹 |
 | M0、M2 | L0、L2 加跨场景重组，推理仍为 114,385 参数 |
 | M2_rand | 重组标签打乱，变化率不变 |
+| M2_all | 重组配对一律当变化，不用状态头 |
 | F2 | M2 推理时再加状态分数，多 769 参数 |
 
 结果在 `metrics_by_seed.csv` 和 `paired_deltas.csv`。`F1_source_threshold` 用 LEVIR 验证集选阈值，`F1_oracle` 用最优阈值。只在 0.5 阈值下出现的提升按阈值移动处理。
@@ -83,5 +84,5 @@ CD_DEVICE=cuda CD_SMOKE=0 CD_SEEDS=0,1,2,3,4 CD_TILES=16 CD_EXTRA=gz=/data/CD_GZ
 1. 上面的判据在真实检测器上成立。目前只有 token 级证据。
 2. **换标签就换语义**　同一批影像分别用建筑变化和耕地变化标签训练，状态应分别对应建筑和耕地。这是“任务语义”最直接的证据，尚未做。
 3. **多类任务**　土地覆盖变化不止两种状态，要推广为 K 个状态，并给出由标签判断 K 的办法。尚未实现。
-4. 与半监督、少标注变化检测及 ChangeStar 式方法做同等标注量的比较。
+4. 与半监督、少标注变化检测及 ChangeStar 式方法做同等标注量的比较。同骨干的对比已接入，见 [compare_baselines.md](compare_baselines.md)，尚未跑。
 5. 重建（旧楼换新楼）标为变化，却是同一状态，违反第 1 节的假设，需统计比例。

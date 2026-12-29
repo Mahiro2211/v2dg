@@ -121,3 +121,16 @@ python test_state_cd.py
 CD_DEVICE=cpu CD_SMOKE=1 python run_state.py
 CD_DEVICE=cuda CD_SMOKE=0 CD_TILES=16 python run_state.py
 ```
+
+## Same-backbone comparisons
+
+[run_compare.py](run_compare.py) trains competing DINOv2 detectors (linear probe, B_swap,
+cross-attention, LoRA, ChangeViT) on the batches used by run_state.py, optionally with
+cross-scene recombination added. `CD_BACKBONE` swaps the frozen encoder in both scripts, and
+[summarize.py](summarize.py) reports paired gains. Commands, settings and known differences
+from the published methods are in [docs/compare_baselines.md](docs/compare_baselines.md).
+
+```bash
+python test_baselines.py
+CD_DEVICE=cpu CD_SMOKE=1 python run_compare.py
+```
