@@ -1,0 +1,12 @@
+torch
+torchvision
+timm
+safetensors
+numpy
+scipy
+pandas
+Pillow
+opencv-python-headless
+matplotlib
+ipython
+ipykernel

@@ -1,0 +1,83 @@
+{
+  "baseline": "L2",
+  "alias": "V2",
+  "inference": {
+    "encoder": "frozen DINOv2 ViT-B/14 reg4",
+    "head": "C_H",
+    "trainable_parameters": 114385,
+    "temporal_merge": "max_logits",
+    "rgb_refinement": true,
+    "primary_p_threshold": 0.5
+  },
+  "local_training": {
+    "geometry": "euclidean",
+    "binary_ranking": true,
+    "hierarchy": "reciprocal_within_unchanged_by_stratum",
+    "baseline_hard_pool": "DINO temporal dissimilarity",
+    "hard_sampling": "random_with_component_cap",
+    "extra_small_anchors": false,
+    "online_negative_mining": false,
+    "permute_neighbors": false,
+    "generated_text": false,
+    "clip_axis": false
+  },
+  "constants": {
+    "MODEL_ID": "vit_base_patch14_reg4_dinov2.lvd142m",
+    "DINO_SHA": "c24ecfb4a1d8ca79193f6b9efcffc461872a09ddac43a0931357e4802931a006",
+    "SCALE": 448,
+    "GRID": 32,
+    "DIM": 768,
+    "HW": 256,
+    "PATCH": 8,
+    "SPEC": [
+      "two_way",
+      "none",
+      "off",
+      true
+    ],
+    "CORE": 0.75,
+    "HALO": 1,
+    "HARD_FRAC": 0.1,
+    "LIMITS": [
+      4,
+      4,
+      4
+    ],
+    "COMPONENT_CAP": 2,
+    "LATENT": 64,
+    "N_PROXY": 16,
+    "TOPK": 5,
+    "QUEUE": 192,
+    "R_MIN": 0.08,
+    "R_MAX": 0.85,
+    "MARGIN_RANK": 0.12,
+    "MARGIN_HIER": 0.08,
+    "TAU_PROXY": 0.09,
+    "W_RANK": 0.1,
+    "W_HIER": 0.05,
+    "W_NODE": 0.5,
+    "DRAWS": 8,
+    "SHARED_NOISE": true
+  },
+  "source_sha256": {
+    "backbone": "2247b00a573e403c7bbb0474cfb209ab585d7a2c4d31c246efec3c0f34cdb51a",
+    "encode": "48376b8bdca316ac121f4c4c5d6a3ab9d3c17c2bd1a52b4eb6e470c36838d70e",
+    "ChangeHead": "84b7296625e03bc54dea96da2f61183adec6cb190c82957d8da28412a52fc04e",
+    "EdgeRefiner": "bc6147db42303a1136103ab2d9809a0e81f4183bf5819408a895b5ef0805f31d",
+    "resize": "ff08ba15fdafc161999b6adc8fe7d80eaad90fe3188ccac9faf02bb3946778d1",
+    "seg": "9b6b367e2a13a456102a8b8c81bc000c11c780a53e059d9a3261742c09f229e9",
+    "Radial": "1ddb03c66da41a27755c11cc57bf5945737cdcc543a810266698de80939c8c9a",
+    "project": "02fba17f88a02d275573d3cf1869798352d258bdd7571c4f9d8f99c487b3d0ed",
+    "local_vectors": "b313c8a9639fc420f57aef7d9fa6b2a318bf7148bb4c0c67d1b96435a4f3414c",
+    "sample_components": "d47e1bca499db6516186122bed55b87c2c75a77f11e671875d7c4de231d45f02",
+    "rank_term": "921551a8b5f889a1619fac3372eb5b7f3d53ce2bde83127f342e675a05ddae17",
+    "reciprocal": "407ab5e75fc29f2c4c6e46ab4f498c32c75047e1d3987bdc2d616a21cea2de18",
+    "hier_term": "808b0485971e92afa3a0e1c1abe2a098849dedd2283909a5e5101e2556003371",
+    "proxy_triplets": "bd181035473ceec7ca3bda04a1f7e765b16b79b95afb265ffda339aeb72649d2",
+    "pick": "4fe6d7925d977e8a5ae6c73ef51f423018ca35fdf0bcb9178d78a7303882ed48",
+    "local_pack": "c02721e10da9801feb1835e92563f3a170d8ecbf56fcc25b008633ad4c946f30",
+    "make_graph": "8bde88b9e15fd0e7f5fba603a30c4cbc300ab73f91dce387411ad53b8a0b688b",
+    "auxiliary": "e000e52c4c3d932bc2bb6364bca61722dad5614e5e9f3b7d51dd87f84996e25b",
+    "train_seed": "d4974ef62c7d2ccbd76640827ba1310e989d8c81eb2da343a0e6e014817768cb"
+  }
+}
