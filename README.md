@@ -5,6 +5,20 @@ Train on LEVIR-CD and evaluate on WHU-CD. **V2 is the L2 branch** in the
 truth for the model, training, evaluation and ablations. [run.py](run.py)
 executes its code cells in order from the terminal.
 
+## Which code is which
+
+| Group | Files | Methods |
+|---|---|---|
+| **Original method, unchanged** | [notebook](levir_whu_local_hier.ipynb), [run.py](run.py), [L2_baseline.json](L2_baseline.json), [check_baseline.py](check_baseline.py) | L0–L6 (V2 = L2) |
+| **Our new method** | [state_cd.py](state_cd.py), [run_state.py](run_state.py), [label_swap.py](label_swap.py), [viz_state.py](viz_state.py) | M0, M2, F2. Controls: M2_rand, M2_all |
+| **Methods we compare with** | [baselines.py](baselines.py), [run_compare.py](run_compare.py) | cos, probe, bswap, xattn, lora, cvit_s, cvit_b. `*_mix` adds our recombination. `upper` uses target labels |
+| Shared tools | [backbones.py](backbones.py), [summarize.py](summarize.py) | Encoder switch, result tables |
+
+The `main` branch holds the original method only. On `state-from-change` its code files are
+identical to `main`, and `python check_baseline.py` verifies the reference settings. The new
+scripts read the notebook without editing it. Results are separate too: `ch_local_hier/` for
+the original, `ch_state/*/state_*` for ours, `ch_state/*/compare_*` for the compared methods.
+
 ## Model
 
 A frozen DINOv2 ViT-B/14 reg4 produces a 32 × 32 grid for each date. The shared
@@ -121,6 +135,9 @@ python test_state_cd.py
 CD_DEVICE=cpu CD_SMOKE=1 python run_state.py
 CD_DEVICE=cuda CD_SMOKE=0 CD_TILES=16 python run_state.py
 ```
+
+[label_swap.py](label_swap.py) keeps the photos fixed and changes only the change labels, to
+test whether the learned state follows the label. See [docs/label_swap.md](docs/label_swap.md).
 
 ## Same-backbone comparisons
 
